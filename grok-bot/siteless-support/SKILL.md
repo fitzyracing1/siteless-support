@@ -10,7 +10,7 @@ description: >-
 A help desk with no help-desk site. Tickets come from DMs and mentions the owner relays, replies are drafted into the X approval queue, and SLA timers run locally.
 
 ## Where it lives
-- Checkout: `/workspace/siteless-support` (clone it if missing: `git clone https://github.com/fitzyracing1/siteless-support /workspace/siteless-support`). Needs Node 22.13 or newer; no npm dependencies.
+- Checkout: `/workspace/siteless-support` (clone it if missing: `git clone https://github.com/fitzyracing1/siteless-support /workspace/siteless-support`). Needs Node 22.13 or newer. One npm dependency: `@fitzyracing/siteless-core@0.1.0` (installed by `npm ci` or `npm run setup`).
 - Data: one local SQLite file, `~/.siteless/support.db` (or `SITELESS_DATA_DIR`), with an append-only, hash-chained action log.
 - Run a command: `cd /workspace/siteless-support && npm run --silent cli -- <command> --arg value`. Output is JSON. Array and object arguments take JSON, e.g. `--items '[{"sku":"TEE","qty":1}]'`.
 - If your host can add a local stdio MCP server, `npm run setup` prints the config; the tools are the same as the CLI commands. There is no website and no network port either way.
