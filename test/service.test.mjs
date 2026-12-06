@@ -74,3 +74,32 @@ test('notes stay internal; card numbers in tickets are removed', async () => {
   assert.equal(full.notes[0].kind, 'internal');
   assert.equal((await run('queue_list', {})).length, 0);
 });
+
+test('closing a ticket cancels its pending outbox drafts', async () => {
+  const { run } = testCtx();
+  const t = await run('support_open_ticket', { customer: 'sam', body: 'hello' });
+  const d = await run('support_draft_reply', { id: t.id, text: 'we are looking into this' });
+  assert.equal(typeof d.draft.queued, 'number');
+  const closed = await run('support_set_status', { id: t.id, status: 'closed' });
+  assert.equal(closed.cancelledDrafts[0].id, d.draft.queued);
+  assert.equal(closed.cancelledDrafts[0].status, 'rejected');
+  const items = await run('queue_list', {});
+  assert.equal(items.length, 1);
+  assert.equal(items[0].status, 'rejected');
+  assert.equal(items[0].decision_note, `ticket #${t.id} closed`);
+  await assert.rejects(run('queue_approve', { id: items[0].id, approved_by: 'owner' }), /is rejected/);
+});
+
+test('a ticket closed or resolved without a reply is a missed first response immediately', async () => {
+  const { run } = testCtx();
+  const closed = await run('support_open_ticket', { customer: 'ann', body: 'question', priority: 'low' });
+  assert.equal(closed.sla.firstResponse.state, 'ok');
+  const afterClose = await run('support_set_status', { id: closed.id, status: 'closed' });
+  assert.equal(afterClose.sla.firstResponse.state, 'missed');
+  const resolved = await run('support_open_ticket', { customer: 'kim', body: 'another question', priority: 'low' });
+  const afterResolve = await run('support_set_status', { id: resolved.id, status: 'resolved' });
+  assert.equal(afterResolve.sla.firstResponse.state, 'missed');
+  const rep = await run('support_sla_report', {});
+  assert.equal(rep.closed.total, 2);
+  assert.equal(rep.closed.firstResponseMissed, 2);
+});
