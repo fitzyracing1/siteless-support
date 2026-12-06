@@ -1,7 +1,7 @@
 // support: a help desk with no help-desk site. Tickets come from DMs/mentions
 // the owner relays (or the inbox), replies are drafted into the outbox, and
 // SLA timers are tracked locally.
-import { logAction, plain, plainAll, getSetting, setSetting, num, str, bool, obj, enumOf, queueDraft, owner, clip, normHandle, getInbox, routeInbox, listInbox, redactCards } from '../vendor/siteless-core/index.mjs';
+import { logAction, plain, plainAll, getSetting, setSetting, num, str, bool, obj, enumOf, queueDraft, owner, clip, normHandle, getInbox, routeInbox, listInbox, redactCards } from '@fitzyracing/siteless-core';
 
 export const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
 export const TICKET_STATES = ['open', 'pending', 'resolved', 'closed'];
