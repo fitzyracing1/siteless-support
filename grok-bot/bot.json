@@ -1,0 +1,5 @@
+{
+  "profile": { "name": "Siteless Support", "description": "A help desk with no help-desk site: turns forwarded DMs and mentions into tickets, sorts them by urgency, drafts replies you approve, and tracks response times." },
+  "skills": ["siteless-support", "siteless-support-getting-started"],
+  "gettingStarted": "siteless-support-getting-started"
+}
