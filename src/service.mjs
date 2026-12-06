@@ -1,7 +1,7 @@
 // support: a help desk with no help-desk site. Tickets come from DMs/mentions
 // the owner relays (or the inbox), replies are drafted into the outbox, and
 // SLA timers are tracked locally.
-import { logAction, plain, plainAll, getSetting, setSetting, num, str, bool, obj, enumOf, queueDraft, owner, clip, normHandle, getInbox, routeInbox, listInbox, redactCards } from '@fitzyracing/siteless-core';
+import { logAction, plain, plainAll, getSetting, setSetting, num, str, bool, obj, enumOf, queueDraft, rejectItem, owner, clip, normHandle, getInbox, routeInbox, listInbox, redactCards } from '@fitzyracing/siteless-core';
 
 export const PRIORITIES = ['low', 'normal', 'high', 'urgent'];
 export const TICKET_STATES = ['open', 'pending', 'resolved', 'closed'];
@@ -59,7 +59,9 @@ export function slaState(ctx, t, now = ctx.now()) {
   const frDue = t.created_at + fr * H;
   const resDue = t.created_at + res * H;
   const done = ['resolved', 'closed'].includes(t.status);
-  const fState = t.first_response_at ? (t.first_response_at <= frDue ? 'met' : 'missed') : now > frDue ? 'breached' : now > frDue - (fr * H) / 4 ? 'at_risk' : 'ok';
+  // Closed/resolved with no reply is a missed first response at close time,
+  // not only after the due time has passed.
+  const fState = t.first_response_at ? (t.first_response_at <= frDue ? 'met' : 'missed') : done ? 'missed' : now > frDue ? 'breached' : now > frDue - (fr * H) / 4 ? 'at_risk' : 'ok';
   const rState = done ? ((t.resolved_at ?? now) <= resDue ? 'met' : 'missed') : now > resDue ? 'breached' : now > resDue - (res * H) / 4 ? 'at_risk' : 'ok';
   return { firstResponse: { due: new Date(frDue).toISOString(), state: fState }, resolution: { due: new Date(resDue).toISOString(), state: rState } };
 }
@@ -89,8 +91,15 @@ function setStatus(ctx, id, status, actor) {
   const t = ticket(ctx, id);
   const resolvedAt = ['resolved', 'closed'].includes(status) ? (t.resolved_at ?? ctx.now()) : null;
   ctx.db.prepare('UPDATE support_tickets SET status = ?, resolved_at = ?, updated_at = ? WHERE id = ?').run(status, resolvedAt, ctx.now(), id);
-  logAction(ctx.db, actor, 'support_set_status', { id, from: t.status, to: status }, ctx.now());
-  return view(ctx, ticket(ctx, id));
+  const cancelled = [];
+  if (status === 'closed') {
+    const drafts = plainAll(ctx.db.prepare("SELECT id FROM outbox WHERE ref = ? AND status IN ('pending', 'approved', 'failed', 'ready_to_send')").all(`ticket:${id}`));
+    for (const item of drafts) cancelled.push(rejectItem(ctx, item.id, `ticket #${id} closed`, actor));
+  }
+  logAction(ctx.db, actor, 'support_set_status', { id, from: t.status, to: status, cancelledDrafts: cancelled.map((x) => x.id) }, ctx.now());
+  const v = view(ctx, ticket(ctx, id));
+  if (cancelled.length) v.cancelledDrafts = cancelled;
+  return v;
 }
 
 const commands = [
@@ -192,7 +201,7 @@ const commands = [
   },
   {
     name: 'support_set_status',
-    description: 'Set a ticket status: open, pending (waiting on customer), resolved, closed.',
+    description: 'Set a ticket status: open, pending (waiting on customer), resolved, closed. Closing cancels any unsent outbox drafts for that ticket.',
     inputSchema: obj({ id: num('ticket id'), status: enumOf(TICKET_STATES, 'new status') }, ['id', 'status']),
     run(ctx, a) { return setStatus(ctx, a.id, a.status, owner(ctx)); },
   },
